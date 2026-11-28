@@ -6,5 +6,13 @@
     "session_name": "Practice 1",
     "status": "auth_restricted",
     "updated_at": "2026-11-27T18:16:37.034677+00:00"
+  },
+  "11424": {
+    "completed": true,
+    "first_attempt_at": "2026-11-28T22:59:07.330927+00:00",
+    "meeting_key": 1301,
+    "session_name": "Qualifying",
+    "status": "collected",
+    "updated_at": "2026-11-28T22:59:07.330927+00:00"
   }
 }
