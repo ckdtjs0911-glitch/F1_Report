@@ -691,9 +691,12 @@ def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fa
         authenticated = bool(os.environ.get("OPENF1_CLIENT_ID") and os.environ.get("OPENF1_CLIENT_SECRET"))
         for key in sorted(targets):
             # Record before any request so a crash cannot cause a repeated automatic query.
-            pending = attempts.get(str(key), {}).get("status") in report_attempts.AUTH_PENDING
-            report_attempts.record(reports, {"session_key": key, "meeting_key": meeting_key},
-                                   "started", now, auth_retry=authenticated and pending)
+            previous_status = attempts.get(str(key), {}).get("status")
+            report_attempts.record(
+                reports, {"session_key": key, "meeting_key": meeting_key}, "started", now,
+                retry=previous_status in report_attempts.RETRYABLE,
+                auth_retry=authenticated and previous_status in report_attempts.AUTH_PENDING,
+            )
     try:
         sessions = fetch(
             "sessions", {"meeting_key": meeting_key} if meeting_key else {"year": now.year}
@@ -770,10 +773,13 @@ def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fa
 
         attempt("started")
         try:
-            data = {
-                endpoint: fetch(endpoint, {"session_key": session["session_key"]})
-                for endpoint in ENDPOINTS
-            }
+            params = {"session_key": session["session_key"]}
+            results = fetch("session_result", params)
+            if not results:
+                raise ValueError("Session results not available yet")
+            data = {"session_result": results}
+            data.update({endpoint: fetch(endpoint, params) for endpoint in ENDPOINTS
+                         if endpoint != "session_result"})
             if previous and "overtakes" in previous.get("data", {}):
                 data["overtakes"] = previous["data"]["overtakes"]
             if not data["drivers"] or not data["laps"] or not data["session_result"]:
@@ -822,7 +828,7 @@ def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fa
             error = f"{type(exc).__name__}: {exc}"
             errors.append(f"{name}: {error}")
             snapshot = dict(previous) if previous else {"session": session, "data": {}}
-            snapshot.update(status="갱신 실패 / 자동 재시도 안 함 (수동 요청 시 재수집)", error=error)
+            snapshot.update(status="갱신 실패 / 수집 시도 기록 참조", error=error)
         snapshots.append(snapshot)
     if (targets is not None or auth_blocked) and not fetched_any:
         # Automatic run without collected target data (deferred or failed): attempt state only.

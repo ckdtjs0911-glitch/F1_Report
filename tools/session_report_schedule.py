@@ -1,9 +1,4 @@
-"""Decide from local files only whether a finished session needs its one automatic report.
-
-Automatic runs apply only on Friday-Monday in Korea Standard Time, to sessions whose
-end is 3-4 hours ago and that have no recorded automatic attempt. This gate never
-calls an external API; the collector fetches only the sessions it prints.
-"""
+"""Select due sessions using only the saved weekend schedule and attempt records."""
 import argparse
 import os
 from datetime import datetime, timedelta, timezone
@@ -14,7 +9,7 @@ from weekend_report import ROOT, load_json, stamp, weekend_session_names
 
 KST = timezone(timedelta(hours=9))
 DELAY = timedelta(hours=3)
-WINDOW = timedelta(hours=1)
+RETRY_DELAY = timedelta(hours=6)
 AUTOMATIC_WEEKDAYS = (4, 5, 6, 0)  # Friday, Saturday, Sunday, Monday in KST
 
 
@@ -51,6 +46,11 @@ def automatic_day(now):
     return now.astimezone(KST).weekday() in AUTOMATIC_WEEKDAYS
 
 
+def weekend_start(moment):
+    local_date = moment.astimezone(KST).date()
+    return local_date - timedelta(days=(local_date.weekday() - 4) % 7)
+
+
 def session_end(session, attempt=None):
     """An explicit actual end (session metadata or a recorded later end) beats the scheduled end."""
     for value in (
@@ -74,7 +74,7 @@ def processed(session, reports, end):
 
 
 def due_sessions(sessions, reports, now, auth_configured=False):
-    """Sessions of the earliest due meeting, 3-4 h after their end, not yet attempted."""
+    """First attempts and delayed retries for the current race weekend."""
     if not automatic_day(now):
         return None, []
     attempts = report_attempts.load(reports)
@@ -92,15 +92,23 @@ def due_sessions(sessions, reports, now, auth_configured=False):
             end = session_end(session, attempt)
         except (KeyError, ValueError, TypeError, AttributeError):
             continue
-        if attempt and attempt.get("status") != "deferred_end_later":
-            if (auth_configured and attempt.get("status") in report_attempts.AUTH_PENDING
-                    and not attempt.get("auth_retry_at") and now >= end + DELAY
-                    and not processed(session, reports, end)):
-                recovery.append((end, session))
-            continue
-        if not end + DELAY <= now < end + DELAY + WINDOW:
+        ready_at = end + DELAY
+        if now < ready_at or weekend_start(ready_at) != weekend_start(now):
             continue
         if processed(session, reports, end):
+            continue
+        if attempt and attempt.get("status") != "deferred_end_later":
+            if (attempt.get("status") not in report_attempts.RETRYABLE
+                    or attempt.get("retry_at") or attempt.get("auth_retry_at")):
+                continue
+            if attempt.get("status") == "fastf1_provisional" and not auth_configured:
+                continue
+            try:
+                first_attempt = stamp(attempt["first_attempt_at"])
+                if now >= first_attempt + RETRY_DELAY:
+                    recovery.append((end, session))
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
             continue
         due.append((end, session))
     due = due or recovery

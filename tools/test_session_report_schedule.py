@@ -72,9 +72,9 @@ class GateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             item = session()
-            now = SATURDAY_END + timedelta(hours=6)
-            report_attempts.record(root, item, "auth_restricted", now - timedelta(hours=3))
-            self.assertEqual(gate.due_sessions([item], root, now), (None, []))
+            now = SATURDAY_END + timedelta(hours=9)
+            report_attempts.record(root, item, "auth_restricted", now - timedelta(hours=6))
+            self.assertEqual(gate.due_sessions([item], root, now - timedelta(seconds=1)), (None, []))
             self.assertEqual(gate.due_sessions([item], root, now, auth_configured=True), (2, [1]))
             response = requests.Response()
             response.status_code = 401
@@ -87,7 +87,19 @@ class GateTests(unittest.TestCase):
             self.assertEqual(attempt["auth_retry_at"], now.isoformat())
             self.assertEqual(gate.due_sessions([item], root, now, auth_configured=True), (None, []))
 
-    def test_three_to_four_hour_window_boundaries(self):
+    def test_missing_data_retry_needs_six_hours_and_runs_only_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            item = session()
+            first = SATURDAY_END + timedelta(hours=3)
+            report_attempts.record(root, item, "missing", first)
+            self.assertEqual(self.due([item], first + timedelta(hours=6, seconds=-1), root), (None, []))
+            retry = first + timedelta(hours=6)
+            self.assertEqual(self.due([item], retry, root), (2, [1]))
+            report_attempts.record(root, item, "failed", retry, retry=True)
+            self.assertEqual(self.due([item], retry + timedelta(hours=6), root), (None, []))
+
+    def test_collection_stays_due_after_three_hours_in_same_weekend(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             item = session()
@@ -95,7 +107,8 @@ class GateTests(unittest.TestCase):
                 (timedelta(hours=2, minutes=59), []),
                 (timedelta(hours=3), [1]),
                 (timedelta(hours=3, minutes=59), [1]),
-                (timedelta(hours=4), []),
+                (timedelta(hours=4), [1]),
+                (timedelta(days=7), []),
             ]:
                 self.assertEqual(self.due([item], SATURDAY_END + offset, root)[1], expected, offset)
 
@@ -155,7 +168,7 @@ class GateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             items = [session(1), session(3, end=SATURDAY_END - timedelta(hours=2)), session(4, end=SATURDAY_END + timedelta(minutes=10))]
-            self.assertEqual(self.due(items, SATURDAY_END + timedelta(hours=3, minutes=20), root), (2, [1, 4]))
+            self.assertEqual(self.due(items, SATURDAY_END + timedelta(hours=3, minutes=20), root), (2, [1, 3, 4]))
 
     def test_local_catalog_only_and_zero_network_calls(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -167,7 +180,7 @@ class GateTests(unittest.TestCase):
             with a as http, b, c:
                 catalog = {s["session_key"]: s for s in gate.session_catalog(root)}
                 self.assertEqual(catalog[1]["date_end"], newer["date_end"])
-                self.assertEqual(self.due(list(catalog.values()), SATURDAY_END + timedelta(hours=3), root), (None, []))
+                self.assertEqual(self.due(list(catalog.values()), SATURDAY_END + timedelta(hours=3), root), (2, [9]))
                 # weekday outside Friday-Monday: still no external call
                 self.assertEqual(self.due(list(catalog.values()), datetime(2026, 12, 2, 3, tzinfo=timezone.utc), root), (None, []))
                 http.assert_not_called()
@@ -254,6 +267,7 @@ class TargetedCollectTests(unittest.TestCase):
         with patch.object(report, "fetch", side_effect=self.fetch_with(lambda e: [])), patch.object(report, "render"):
             self.assertEqual(report.collect(2, self.root, [5], now=self.now), 1)
         self.assertEqual((self.attempt()["status"], self.attempt()["completed"]), ("missing", False))
+        self.assertEqual(self.calls[-2:], [("sessions", 2), ("session_result", 5)])
 
     def test_attempt_is_kept_when_the_run_crashes(self):
         with patch.object(report, "fetch", side_effect=RuntimeError("crash")):

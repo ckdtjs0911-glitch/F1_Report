@@ -1,15 +1,11 @@
-"""Per-session record of automatic report attempts (one automatic attempt per session).
-
-Only ``collected`` (and committed) and ``unchanged`` are successful outcomes. Every other status
-still blocks automatic retries; further attempts need an explicit manual request.
-``deferred_end_later`` keeps the later actual end so the gate waits for it.
-"""
+"""Record each session’s initial automatic attempt and one delayed retry."""
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 SUCCESS = ("collected", "unchanged")
 AUTH_PENDING = ("auth_restricted", "fastf1_provisional")
+RETRYABLE = ("started", "missing", "failed", "auth_restricted", "fastf1_provisional", "not_published")
 NAME = Path("catalog") / "report-attempts.json"
 
 
@@ -25,7 +21,7 @@ def load(reports):
     return value if isinstance(value, dict) else {}
 
 
-def record(reports, session, status, now=None, actual_end=None, auth_retry=False):
+def record(reports, session, status, now=None, actual_end=None, auth_retry=False, retry=False):
     """Write the attempt immediately so a later crash still keeps it."""
     now = now or datetime.now(timezone.utc)
     attempts = load(reports)
@@ -39,6 +35,8 @@ def record(reports, session, status, now=None, actual_end=None, auth_retry=False
         completed=status in SUCCESS,
         updated_at=now.isoformat(),
     )
+    if retry:
+        entry.setdefault("retry_at", now.isoformat())
     if auth_retry:
         entry.setdefault("auth_retry_at", now.isoformat())
     if actual_end is not None:
