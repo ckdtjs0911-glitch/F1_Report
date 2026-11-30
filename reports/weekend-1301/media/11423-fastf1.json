@@ -1,0 +1,31 @@
+{
+  "status": "schedule_only",
+  "session_key": 11423,
+  "fingerprint": "783c835a63f869ee36df06fcb75fddccc66b2de91110b14b8412b8d59b57f247",
+  "fetched_at": "2026-11-30T05:38:05.962502+00:00",
+  "timing_http_status": 401,
+  "timing_auth_required": true,
+  "public_result_source": "FastF1 Ergast/Jolpica backend",
+  "library_version": "0.1.0.dev1+unknown",
+  "library_commit": "f237036fdd7d3f982faf539ad01d57b115d139fe",
+  "source": "https://docs.fastf1.dev/",
+  "api_path": "/static/2026/2026-11-29_Qatar_Grand_Prix/2026-11-28_Practice_3/",
+  "identity": {
+    "year": 2026,
+    "location": "Lusail",
+    "event": "Qatar Grand Prix",
+    "round": 22,
+    "session": "Practice 3",
+    "date": "2026-11-28 14:30:00"
+  },
+  "laps": [],
+  "results": [],
+  "telemetry_loaded": false,
+  "car_data": {},
+  "comparison": {
+    "matched_laps": 0,
+    "differences_over_2ms": 0,
+    "unmatched_driver_numbers": [],
+    "rows": []
+  }
+}
