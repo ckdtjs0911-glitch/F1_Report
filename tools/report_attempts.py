@@ -5,7 +5,7 @@ from pathlib import Path
 
 SUCCESS = ("collected", "unchanged")
 AUTH_PENDING = ("auth_restricted", "fastf1_provisional")
-RETRYABLE = ("started", "missing", "failed", "auth_restricted", "fastf1_provisional", "not_published")
+RETRYABLE = ("partial", "started", "missing", "failed", "auth_restricted", "fastf1_provisional", "not_published")
 NAME = Path("catalog") / "report-attempts.json"
 
 

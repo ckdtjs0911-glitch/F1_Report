@@ -81,6 +81,25 @@ class ReportTests(unittest.TestCase):
                     report.collect(2, root)
                 render.assert_not_called()
 
+    def test_primary_classification_is_preserved_when_openf1_fills_laps(self):
+        item = snapshot("Race")
+        data = dict(item["data"], laps=[], race_control=[])
+        with patch("fastf1_source.fallback_snapshot", return_value=dict(item, data=data)), patch.object(
+            report, "fetch", side_effect=lambda endpoint, params: item["data"][endpoint]
+        ) as supplement:
+            result, outcome = report.collect_fastf1_primary(item["session"], None, None)
+
+        self.assertEqual(result["data"]["session_result"], item["data"]["session_result"])
+        self.assertEqual(result["endpoint_sources"]["session_result"], "fastf1")
+        self.assertEqual(result["endpoint_sources"]["laps"], "openf1")
+        self.assertEqual(outcome, "partial")
+        self.assertNotIn("session_result", [call.args[0] for call in supplement.call_args_list])
+
+    def test_primary_data_is_required_before_requesting_openf1_supplement(self):
+        with patch("fastf1_source.fallback_snapshot", return_value=None), patch.object(report, "fetch") as fetch:
+            self.assertEqual(report.collect_fastf1_primary(snapshot()["session"], None, None), (None, "missing"))
+        fetch.assert_not_called()
+
     def test_fastf1_fallback_can_be_upgraded_to_openf1(self):
         item = snapshot("Practice 1")
         fallback = dict(

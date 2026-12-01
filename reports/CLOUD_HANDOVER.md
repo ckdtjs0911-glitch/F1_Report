@@ -19,7 +19,7 @@
 
 ## 3. 데이터와 Claude
 
-- OpenF1가 원본이다. FastF1은 `vendor/Fast-F1` 고정 submodule 및 `tools/fastf1_source.py`를 사용한다.
+- 신규 보고서의 주 자료는 FastF1이며, OpenF1은 누락 항목과 재생을 보완한다. FastF1은 `vendor/Fast-F1` 고정 submodule 및 `tools/fastf1_source.py`를 사용한다.
 - 공개 일정·결과 조회는 확인됐으나 FastF1 상세 타이밍 서버는 401 인증 대기 상태다. 결과만 조회한 것을 상세 랩·텔레메트리 연결 완료로 쓰지 않는다.
 - GitHub Claude 작업에는 저장소 secret `CLAUDE_CODE_OAUTH_TOKEN`이 필요하다. 2026년 11월 25일 [클라우드 점검 45607843927](https://github.com/ckdtjs0911-glitch/Seony_F1/actions/runs/45607843927)에서 secret 등록과 GitHub 실행기의 실제 Claude 호출 성공을 확인했다. 앞선 점검 명령의 CLI 인수 오류는 수정했다. 연결 점검은 보고서 첨삭 완료를 뜻하지 않으며, 각 보고서의 실제 검토 기록은 따로 확인한다.
 - 같은 점검에서 OpenF1 client ID·client secret은 미등록이었다. 공개 접근 가능 데이터는 기존 경로를 사용하고 인증이 필요한 자료의 401은 미완료로 표시한다. 기존 전체 lint의 형식 오류도 남아 있으며 이번 전환에서 전체 lint 통과를 주장하지 않는다.

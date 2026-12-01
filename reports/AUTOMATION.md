@@ -64,12 +64,10 @@ GitHub → Actions → **F1 weekend reports** → **Run workflow**로 수동 실
 
 전체 연도 세션 조회가 HTTP 401로 제한되면 저장된 `catalog/sessions.json` 일정으로
 종료 세션을 판단합니다. 개별 경기 메타데이터도 같은 제한이면 저장된 일정을 사용합니다.
-OpenF1을 먼저 조회하고 성공하면 FastF1을 보조 자료로 수집합니다. OpenF1이 HTTP 401을 반환하면
-같은 실행에서 FastF1에 동년·동일 대회·동일 세션 자료가 있는지 확인합니다. 상세 랩이나 공개 결과를
-확보하면 사용한 자료의 범위를 명시한 임시 보고서를 게시합니다. 확보한 자료가 없으면 기존 보고서를
-보존하고 시도 기록만 남깁니다. 임시 게시 세션도 OpenF1 수집 완료로 기록하지 않습니다.
-OpenF1 인증 정보 두 항목이 등록되면 FastF1으로 임시 게시한 세션도 최초 시도 6시간이 지난 뒤 같은 주말의 자동 재시도 대상이 됩니다.
-수집이 성공하면 OpenF1 자료를 반영해 재생성합니다. 자동 복구가 실패하면 이후 재시도는 수동 실행으로 합니다.
+신규 보고서는 FastF1에서 해당 연도·그랑프리·세션을 확인하고 상세 타이밍 또는 공개 결과를 먼저 수집합니다.
+프랙티스는 FastF1 유효 랩이 있어야 생성합니다. OpenF1은 FastF1에 없는 항목과 기존 위치·차량 재생을 보완합니다.
+항목별 출처는 보고서 맨 아래에 표시합니다. FastF1 주 자료가 없으면 기존 보고서를 보존합니다.
+부분 수집과 실패는 최초 시도 6시간 뒤 같은 주말에 세션별 한 번만 자동 재시도합니다.
 
 과거 데이터는 보통 인증 없이 조회할 수 있지만, 라이브 세션이 진행되는 동안에는 과거 데이터에도
 인증을 요구할 수 있습니다. 이 경우 실패를 기록하고 마지막으로 성공한 스냅샷을 유지합니다. 429와 일시적인 서버 오류는 같은 실행 안에서만 재시도합니다.
@@ -86,6 +84,8 @@ macOS / Linux:
 ```bash
 python -m venv .venv
 .venv/bin/pip install requests==2.32.4
+git submodule update --init vendor/Fast-F1
+.venv/bin/pip install ./vendor/Fast-F1
 .venv/bin/python tools/weekend_report.py
 .venv/bin/python tools/weekend_report.py --meeting 1298
 .venv/bin/python tools/weekend_report.py --offline reports/weekend-1298

@@ -1,4 +1,4 @@
-"""Load FastF1 as a supplementary data source, keeping OpenF1 snapshots intact."""
+"""Load FastF1 session data and maintain the legacy source comparison tool."""
 import argparse
 import hashlib
 import html
@@ -57,7 +57,7 @@ def open_session(snapshot):
 
 
 def fallback_snapshot(session_info, now):
-    """Adapt verified FastF1 data for the report renderer after an OpenF1 401."""
+    """Adapt verified FastF1 timing or public classification for the report renderer."""
     import math
     import pandas as pd
     import requests
@@ -80,10 +80,25 @@ def fallback_snapshot(session_info, now):
         return value.total_seconds() if pd.notna(value) and hasattr(value, "total_seconds") else None
 
     if response.status_code == 200:
-        session.load(laps=True, telemetry=False, weather=False, messages=False)
+        session.load(laps=True, telemetry=False, weather=False, messages=True)
         results = session.results
         laps = session.laps
         detail = True
+        messages = session.race_control_messages
+        if messages is not None:
+            for _, row in messages.iterrows():
+                message = row.get("Message")
+                if not isinstance(message, str) or not message:
+                    continue
+                entry = {"message": message}
+                if pd.notna(row.get("Time")):
+                    entry["date"] = pd.to_datetime(row["Time"], utc=True).isoformat()
+                for source, dest in (("Category", "category"), ("Flag", "flag"), ("Scope", "scope"),
+                                     ("Sector", "sector"), ("RacingNumber", "driver_number"), ("Lap", "lap_number")):
+                    value = row.get(source)
+                    if pd.notna(value):
+                        entry[dest] = int(value) if dest in ("sector", "driver_number", "lap_number") and number(value) is not None else str(value)
+                data["race_control"].append(entry)
     else:
         endpoint = {"Race": "get_race_results", "Qualifying": "get_qualifying_results", "Sprint": "get_sprint_results"}.get(name)
         if not endpoint:
@@ -105,11 +120,18 @@ def fallback_snapshot(session_info, now):
         driver = int(driver)
         full_name = " ".join(str(row[field]) for field in ("FirstName", "LastName") if pd.notna(row.get(field)))
         data["drivers"].append({"driver_number": driver, "full_name": full_name or f"Driver {driver}",
-            "team_name": str(row["TeamName"]) if pd.notna(row.get("TeamName")) else "팀 정보 없음"})
+            "team_name": str(row["TeamName"]) if pd.notna(row.get("TeamName")) else "팀 정보 없음",
+            "name_acronym": str(row["Abbreviation"]) if pd.notna(row.get("Abbreviation")) else None,
+            "team_colour": str(row["TeamColor"]) if pd.notna(row.get("TeamColor")) else None})
         if number(row.get("Position")):
             data["session_result"].append({"driver_number": driver, "position": int(row["Position"]),
                 "number_of_laps": number(row.get("Laps")), "points": number(row.get("Points")),
-                "duration": [seconds(row.get(q)) for q in ("Q1", "Q2", "Q3")] if name == "Qualifying" else None})
+                "duration": ([seconds(row.get(q)) for q in ("Q1", "Q2", "Q3")]
+                             if name in ("Qualifying", "Sprint Qualifying") else seconds(row.get("Time"))
+                             if number(row["Position"]) == 1 else None),
+                "gap_to_leader": seconds(row.get("Time")) if detail and number(row["Position"]) != 1 else None,
+                "dns": row.get("Status", row.get("status")) == "Did not start",
+                "dsq": row.get("Status", row.get("status")) in ("Disqualified", "Excluded")})
     stint_laps = {}
     if laps is not None:
         for _, row in laps.iterrows():
@@ -118,8 +140,10 @@ def fallback_snapshot(session_info, now):
             if not driver or not lap or not duration or (pd.notna(row.get("Deleted")) and row["Deleted"]):
                 continue
             driver, lap = int(driver), int(lap)
+            start = row.get("LapStartDate")
+            date_start = pd.to_datetime(start, utc=True).isoformat() if pd.notna(start) else None
             data["laps"].append({"driver_number": driver, "lap_number": lap, "lap_duration": duration,
-                "duration_sector_1": seconds(row.get("Sector1Time")),
+                "date_start": date_start, "duration_sector_1": seconds(row.get("Sector1Time")),
                 "duration_sector_2": seconds(row.get("Sector2Time")),
                 "duration_sector_3": seconds(row.get("Sector3Time")),
                 "is_pit_out_lap": bool(pd.notna(row.get("PitOutTime")))})

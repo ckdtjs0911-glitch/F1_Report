@@ -548,8 +548,13 @@ def item_sources(item, events_html, video_html, qualifying_html, fastf1_html, ap
         ])]
     if session.get("meeting_key"):
         base.append(link(f'https://api.openf1.org/v1/sessions?meeting_key={session["meeting_key"]}', "OpenF1 주말 세션 목록"))
+    if item.get("data_source") == "fastf1_primary":
+        base = [link(item["fastf1_source_url"], "FastF1 주 자료"),
+                f"FastF1 {esc(item['fastf1_version'])} · 수집 {when(item.get('fetched_at'))}"]
+        base.extend(f"OpenF1 보조 자료 · {openf1(endpoint, key)}"
+                    for endpoint, source in item["endpoint_sources"].items() if source == "openf1")
     found = [("기록 설명 · 결과 표 · 선수별 한 줄 평 · 타이어 스틴트 · 랩타임 & 섹터 분석", base)]
-    if 'id="race-incidents"' in events_html:
+    if 'id="race-incidents"' in events_html and item.get('data_source') != 'fastf1_primary':
         found.append(("레이스 주요 상황 · 리타이어", [f"OpenF1 {openf1('race_control', key)} · {openf1('session_result', key)} (보고서 스냅샷)"]))
     if 'id="race-gap-replay"' in video_html:
         found.append(("시간별 레이스 위치 · 앞차와 간격", gap_sources(item, media)))
@@ -561,7 +566,7 @@ def item_sources(item, events_html, video_html, qualifying_html, fastf1_html, ap
         found.append(("시간별 서킷 위치 · 유효 랩 · 타이어", qualifying_sources(item)))
     if fastf1_html:
         found.append(("FastF1 보조 데이터", fastf1_sources(item)))
-    if appendix.get("pit"):
+    if appendix.get("pit") and item.get("data_source") != "fastf1_primary":
         found.append(("팀·선수별 피트스탑 기록", [f"OpenF1 {openf1('pit', key)} · {openf1('stints', key)} (보고서 스냅샷)"]))
     if appendix.get("tyres"):
         found.extend(attachment_sources(item, appendix["tyres"]))
@@ -661,6 +666,8 @@ def render(snapshots, output, now=None, starting_tyre_summaries=None):
     chart_js = CHART_JS.read_text(encoding=ENCODING).replace("REPORT_ROWS", safe_json)
     source_notice = ("OpenF1 자료와 FastF1 임시 자료를 사용합니다. 세션별 출처와 수집 상태를 확인할 수 있습니다."
         if any(item.get("data_source") == "fastf1" for item in snapshots) else "OpenF1 API 데이터로 만든 보고서입니다.")
+    if any(item.get("data_source") == "fastf1_primary" for item in snapshots):
+        source_notice = "신규 수집은 FastF1을 주 자료로 사용하며 누락 항목은 OpenF1으로 보완합니다. 세션별 출처는 하단에 표시합니다."
     page = f"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(location)} · F1 {esc(heading)}</title>
 <style>{STYLE}</style></head><body>
 <main><header><p class="eyebrow">SEONY F1 / WEEKEND REPORT</p><h1>{esc(location)} · {esc(heading)}</h1><p>{esc(coverage)}<br>생성 시각 {display_time(now)} · 출처는 맨 아래 <a href="#{report_sources.ANCHOR}">항목별 출처</a></p><button type="button" onclick="document.querySelectorAll('details').forEach(d=>d.open=true);window.print()">인쇄 / PDF 저장</button></header>
@@ -678,7 +685,60 @@ def session_end(session):
     return stamp(session.get("actual_date_end") or session["date_end"])
 
 
-def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fastf1=False):
+def collect_fastf1_primary(session, previous, now):
+    from fastf1_source import fallback_snapshot
+
+    try:
+        snapshot = fallback_snapshot(session, now)
+    except Exception as exc:
+        print(f"FastF1 session {session['session_key']}: {type(exc).__name__}", file=sys.stderr)
+        return None, "failed"
+    if not snapshot:
+        return None, "missing"
+    data = snapshot["data"]
+    practice = session["session_name"].startswith("Practice")
+    if not (data["laps"] if practice else data["session_result"]):
+        return None, "missing"
+
+    # Choose one source per endpoint, preserving FastF1 records and their interpretation.
+    previous_data = (previous or {}).get("data", {})
+    previous_sources = (previous or {}).get("endpoint_sources", {})
+    sources = {}
+    supplement_failed = False
+    for endpoint in ENDPOINTS:
+        if data.get(endpoint):
+            sources[endpoint] = "fastf1"
+            continue
+        if previous_sources.get(endpoint) == "fastf1" and previous_data.get(endpoint):
+            data[endpoint] = previous_data[endpoint]
+            sources[endpoint] = "fastf1"
+            continue
+        try:
+            data[endpoint] = fetch(endpoint, {"session_key": session["session_key"]})
+        except (requests.RequestException, ValueError) as exc:
+            print(f"OpenF1 supplement {session['session_key']}/{endpoint}: {type(exc).__name__}", file=sys.stderr)
+            supplement_failed = True
+        if not data.get(endpoint) and previous_sources.get(endpoint) != "fastf1":
+            if (previous or {}).get("data_source") != "fastf1":
+                data[endpoint] = previous_data.get(endpoint, [])
+        if data.get(endpoint):
+            sources[endpoint] = "openf1"
+    if previous_data.get("overtakes"):
+        data["overtakes"] = previous_data["overtakes"]
+
+    partial = supplement_failed or sources.get("laps") != "fastf1"
+    status = "FastF1 주 자료"
+    if snapshot.get("fastf1_timing_status") == 401:
+        status += " · FastF1 상세 인증 대기"
+    elif partial:
+        status += " · 상세 자료 일부 대기"
+    if "openf1" in sources.values():
+        status += " · OpenF1 보완 포함"
+    snapshot.update(data_source="fastf1_primary", endpoint_sources=sources, status=status)
+    return snapshot, "partial" if partial else "collected"
+
+
+def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fastf1=False, fastf1_primary=False):
     """Collect a weekend. ``targets`` (automatic runs) limits API calls to those
     session keys; other sessions keep their cached snapshots."""
     now = now or datetime.now(timezone.utc)
@@ -697,8 +757,16 @@ def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fa
                 retry=previous_status in report_attempts.RETRYABLE,
                 auth_retry=authenticated and previous_status in report_attempts.AUTH_PENDING,
             )
+    saved_sessions = []
+    if fastf1_primary and meeting_key is not None:
+        for saved in (reports / f"weekend-{meeting_key}" / "sessions.json",
+                      reports / "catalog" / "sessions.json"):
+            if saved.exists():
+                saved_sessions = [s for s in load_json(saved) if s["meeting_key"] == meeting_key]
+                if saved_sessions:
+                    break
     try:
-        sessions = fetch(
+        sessions = saved_sessions or fetch(
             "sessions", {"meeting_key": meeting_key} if meeting_key else {"year": now.year}
         )
     except requests.HTTPError as exc:
@@ -772,6 +840,20 @@ def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fa
                 report_attempts.record(reports, session, status, now)
 
         attempt("started")
+        if fastf1_primary:
+            snapshot, outcome = collect_fastf1_primary(session, previous, now)
+            attempt(outcome)
+            if snapshot is None:
+                snapshots.append(previous or {"session": session, "status": "FastF1 자료 대기", "data": {}})
+                continue
+            comparable = ("session", "data", "data_source", "endpoint_sources", "status")
+            if previous and all(previous.get(key) == snapshot.get(key) for key in comparable):
+                snapshots.append(previous)
+                continue
+            save_json(path, snapshot)
+            snapshots.append(snapshot)
+            changed = fetched_any = True
+            continue
         try:
             params = {"session_key": session["session_key"]}
             results = fetch("session_result", params)
@@ -830,7 +912,7 @@ def collect(meeting_key=None, output_root=None, targets=None, now=None, allow_fa
             snapshot = dict(previous) if previous else {"session": session, "data": {}}
             snapshot.update(status="갱신 실패 / 수집 시도 기록 참조", error=error)
         snapshots.append(snapshot)
-    if (targets is not None or auth_blocked) and not fetched_any:
+    if (targets is not None or auth_blocked or fastf1_primary) and not fetched_any:
         # Automatic run without collected target data (deferred or failed): attempt state only.
         changed = False
     if changed:
@@ -869,7 +951,7 @@ def main():
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--fastf1-fallback", action="store_true", help="Use FastF1 when OpenF1 returns HTTP 401")
     parser.add_argument("--defer-auth", action="store_true",
-                        help="Preserve published reports on HTTP 401; no automatic retry (manual request only)")
+                        help="Preserve published reports when OpenF1 restricts access")
     parser.add_argument("--sessions", default="",
                         help="Comma-separated session keys from the automatic gate; only these are fetched")
     parser.add_argument(
@@ -885,14 +967,15 @@ def main():
         targets = [int(x) for x in args.sessions.split(",") if x.strip()] or None
         if targets and args.meeting is None:
             raise ValueError("--sessions requires --meeting")
-        result = collect(args.meeting, args.output_root, targets, allow_fastf1=args.fastf1_fallback)
+        result = collect(args.meeting, args.output_root, targets, allow_fastf1=args.fastf1_fallback,
+                         fastf1_primary=not args.fastf1_fallback)
         if args.defer_auth:
             write_collection_output(result == 0)
         return 0 if result == 2 else result
     except (requests.RequestException, ValueError) as exc:
         if args.defer_auth and isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code == 401:
             write_collection_output(False)
-            message = "OpenF1 HTTP 401: attempt recorded, published reports preserved. No automatic retry; request a manual run."
+            message = "OpenF1 HTTP 401: published reports preserved. See the session attempt log for retry eligibility."
             print(message)
             import os
             if os.environ.get("GITHUB_STEP_SUMMARY"):

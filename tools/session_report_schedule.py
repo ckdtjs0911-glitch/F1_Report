@@ -95,7 +95,7 @@ def due_sessions(sessions, reports, now, auth_configured=False):
         ready_at = end + DELAY
         if now < ready_at or weekend_start(ready_at) != weekend_start(now):
             continue
-        if processed(session, reports, end):
+        if processed(session, reports, end) and (attempt or {}).get("status") != "partial":
             continue
         if attempt and attempt.get("status") != "deferred_end_later":
             if (attempt.get("status") not in report_attempts.RETRYABLE
