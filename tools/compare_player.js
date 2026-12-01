@@ -13,8 +13,15 @@
    const o=document.createElement('option');o.value=d.number;o.textContent=d.name+(d.rows.length?'':' (차량 데이터 없음)');select.add(o);
   }
   const available=drivers.filter(d=>d.rows.length);
-  a.value=String((available.find(d=>d.number===3)||available[0]||drivers[0]).number);
-  b.value=String((available.find(d=>d.number===1&&String(d.number)!==a.value)||available.find(d=>String(d.number)!==a.value)||drivers[1]||drivers[0]).number);
+  const {p1,p2}=el('driver-replay').dataset;
+  const winner=drivers.find(d=>String(d.number)===p1);
+  const runnerUp=drivers.find(d=>String(d.number)===p2);
+  const preferred=[...available,...drivers];
+  const first=winner||preferred.find(d=>d!==runnerUp)||runnerUp;
+  const second=runnerUp&&runnerUp!==first?runnerUp:preferred.find(d=>d!==first)||first;
+  if(!first)return;
+  a.value=String(first.number);
+  b.value=String(second.number);
   function sample(d,t){
    const rows=d.rows;let lo=0,hi=rows.length;
    while(lo<hi){const m=(lo+hi)>>1;if(rows[m][0]<=t*1000)lo=m+1;else hi=m;}

@@ -24,7 +24,11 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(len(calls),2)
             data=json.loads(gzip.decompress((p/'12-compare.json.gz').read_bytes()))
             self.assertEqual(data['drivers'][0]['rows'][0],[0,123,None,100,None,None])
-            self.assertIn('replay-a',render_player(s,p))
+            s['data']['session_result'] = [
+                {'driver_number': 1, 'position': 2},
+                {'driver_number': 2, 'position': 1},
+            ]
+            self.assertIn('data-p1="2" data-p2="1"', render_player(s, p))
             s['session']['session_name']='Qualifying'
             self.assertEqual(render_player(s,p),'')
             self.assertFalse(collect_player(s,p,fetch))
