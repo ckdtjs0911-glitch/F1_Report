@@ -16,8 +16,8 @@
     "year": 2026,
     "is_cancelled": false
   },
-  "status": "수집 완료 (OpenF1 기준)",
-  "fetched_at": "2026-11-30T05:47:18.830994+00:00",
+  "status": "FastF1 공개 결승 결과 · OpenF1 상세 자료 및 재생",
+  "fetched_at": "2026-11-30T05:51:15.782414+00:00",
   "data": {
     "session_result": [
       {
@@ -56576,5 +56576,17 @@
         "message": "ALL PASS HOLDERS MAY ACCESS THE PIT LANE"
       }
     ]
-  }
+  },
+  "data_source": "fastf1_primary",
+  "endpoint_sources": {
+    "session_result": "fastf1",
+    "drivers": "openf1",
+    "laps": "openf1",
+    "stints": "openf1",
+    "pit": "openf1",
+    "race_control": "openf1"
+  },
+  "fastf1_version": "3.10.0.dev4",
+  "fastf1_timing_status": 401,
+  "fastf1_source_url": "https://api.jolpi.ca/ergast/f1/2026/22/results/"
 }
