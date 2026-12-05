@@ -1,0 +1,31 @@
+{
+  "status": "schedule_only",
+  "session_key": 11430,
+  "fingerprint": "628b02873a00867d160d51c4c08b065e023a25b8343305950fb5bf0d659bceb8",
+  "fetched_at": "2026-12-05T09:27:21.406678+00:00",
+  "timing_http_status": 403,
+  "timing_auth_required": false,
+  "public_result_source": "FastF1 Ergast/Jolpica backend",
+  "library_version": "3.10.0.dev4",
+  "library_commit": "f237036fdd7d3f982faf539ad01d57b115d139fe",
+  "source": "https://docs.fastf1.dev/",
+  "api_path": "/static/2026/2026-12-06_Abu_Dhabi_Grand_Prix/2026-12-04_Practice_2/",
+  "identity": {
+    "year": 2026,
+    "location": "Yas Marina",
+    "event": "Abu Dhabi Grand Prix",
+    "round": 23,
+    "session": "Practice 2",
+    "date": "2026-12-04 13:00:00"
+  },
+  "laps": [],
+  "results": [],
+  "telemetry_loaded": false,
+  "car_data": {},
+  "comparison": {
+    "matched_laps": 0,
+    "differences_over_2ms": 0,
+    "unmatched_driver_numbers": [],
+    "rows": []
+  }
+}
