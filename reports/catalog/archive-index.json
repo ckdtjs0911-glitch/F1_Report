@@ -3735,7 +3735,8 @@
     "gp": "아부다비 그랑프리 · Yas Marina Circuit",
     "session": "프랙티스 3",
     "date": "2026-12-05T10:30:00+00:00",
-    "status": "예정 / 진행 중"
+    "attachment_assets": [],
+    "status": "수집 완료 (OpenF1 기준)"
   },
   {
     "year": 2026,
@@ -3744,7 +3745,8 @@
     "gp": "아부다비 그랑프리 · Yas Marina Circuit",
     "session": "퀄리파잉",
     "date": "2026-12-05T14:00:00+00:00",
-    "status": "예정 / 진행 중"
+    "attachment_assets": [],
+    "status": "수집 완료 (OpenF1 기준)"
   },
   {
     "year": 2026,
