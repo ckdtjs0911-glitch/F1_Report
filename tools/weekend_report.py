@@ -667,7 +667,7 @@ def render(snapshots, output, now=None, starting_tyre_summaries=None):
     source_notice = ("OpenF1 자료와 FastF1 임시 자료를 사용합니다. 세션별 출처와 수집 상태를 확인할 수 있습니다."
         if any(item.get("data_source") == "fastf1" for item in snapshots) else "OpenF1 API 데이터로 만든 보고서입니다.")
     if any(item.get("data_source") == "fastf1_primary" for item in snapshots):
-        source_notice = "신규 수집은 FastF1을 주 자료로 사용하며 누락 항목은 OpenF1으로 보완합니다. 세션별 출처는 하단에 표시합니다."
+        source_notice = "FastF1을 주 자료로 사용한 세션의 OpenF1 보완 항목을 포함해 세션별 출처를 하단에 표시합니다."
     page = f"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(location)} · F1 {esc(heading)}</title>
 <style>{STYLE}</style></head><body>
 <main><header><p class="eyebrow">SEONY F1 / WEEKEND REPORT</p><h1>{esc(location)} · {esc(heading)}</h1><p>{esc(coverage)}<br>생성 시각 {display_time(now)} · 출처는 맨 아래 <a href="#{report_sources.ANCHOR}">항목별 출처</a></p><button type="button" onclick="document.querySelectorAll('details').forEach(d=>d.open=true);window.print()">인쇄 / PDF 저장</button></header>
@@ -949,7 +949,9 @@ def main():
         help="OpenF1 meeting_key; default: most recent started weekend",
     )
     parser.add_argument("--output-root", type=Path)
-    parser.add_argument("--fastf1-fallback", action="store_true", help="Use FastF1 when OpenF1 returns HTTP 401")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--fastf1-fallback", action="store_true", help="Use FastF1 when OpenF1 returns HTTP 401")
+    source.add_argument("--fastf1-primary", action="store_true", help="Use FastF1 first for an explicit manual comparison")
     parser.add_argument("--defer-auth", action="store_true",
                         help="Preserve published reports when OpenF1 restricts access")
     parser.add_argument("--sessions", default="",
@@ -968,7 +970,7 @@ def main():
         if targets and args.meeting is None:
             raise ValueError("--sessions requires --meeting")
         result = collect(args.meeting, args.output_root, targets, allow_fastf1=args.fastf1_fallback,
-                         fastf1_primary=not args.fastf1_fallback)
+                         fastf1_primary=args.fastf1_primary)
         if args.defer_auth:
             write_collection_output(result == 0)
         return 0 if result == 2 else result
