@@ -72,6 +72,18 @@ function bestQualifyingLap(row, phase) {
   ), null);
 }
 
+function qualifyingCarPosition(points, time) {
+  const next = points.findIndex(([ms]) => ms >= time);
+  if (next < 0) return null;
+  const [end, x, y] = points[next];
+  if (end === time) return [x,y];
+  if (!next) return null;
+  const [start, previousX, previousY] = points[next-1];
+  if (end-start > 2000) return null;
+  const fraction = (time-start)/(end-start);
+  return [previousX+(x-previousX)*fraction,previousY+(y-previousY)*fraction];
+}
+
 async function drawQualifyingMap(canvas, row, lap, version) {
   const payload = document.querySelector('.qualifying-replay .q-payload');
   if (!payload || activeSession !== '퀄리파잉') return;
@@ -105,10 +117,71 @@ async function drawQualifyingMap(canvas, row, lap, version) {
       ctx.lineJoin='round';
       ctx.stroke();
     }
-    trace(data.track,'#465a72',false);
-    trace(points,'#6deac9',true);
     canvas.hidden = false;
-    canvas.previousElementSibling.textContent = points.length > 1 ? '청록색 · 선택한 랩의 주행 경로' : '서킷 참고선 · 선택한 랩의 위치 기록 없음';
+    const note = canvas.previousElementSibling;
+    note.textContent = '서킷 참고선 · 선택한 랩의 위치 기록 없음';
+    trace(data.track,'#465a72',false);
+    if (points.length < 2) return;
+
+    const controls = document.createElement('div');
+    controls.className = 'qualifying-map-controls';
+    const button = document.createElement('button');
+    button.type = 'button';
+    const seek = document.createElement('input');
+    seek.type = 'range';
+    seek.min = 0;
+    seek.step = 100;
+    seek.setAttribute('aria-label','선택한 랩의 재생 위치');
+    const clock = document.createElement('span');
+    controls.append(button,seek,clock);
+    canvas.after(controls);
+
+    const start = timedLap[2]*1000, duration = timedLap[3]*1000;
+    seek.max = duration;
+    let frame = 0, elapsed = 0, last = null, playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    note.textContent = '청록색 점 · 선택한 차량 · 4배속';
+    function paint() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      trace(data.track,'#465a72',false);
+      trace(points,'#429988',true);
+      const position = qualifyingCarPosition(points,start+elapsed);
+      if (position) {
+        const [x,y] = position;
+        ctx.beginPath();
+        ctx.arc(x0+x*scale,y0-y*scale,5,0,Math.PI*2);
+        ctx.fillStyle='#81ffe3';
+        ctx.fill();
+      }
+      seek.value = elapsed;
+      clock.textContent = (elapsed/1000).toFixed(1)+'초';
+    }
+    function tick(now) {
+      if (!playing || version !== dashboardVersion) return;
+      if (last !== null) elapsed = Math.min(duration,elapsed+(now-last)*4);
+      last = now;
+      paint();
+      if (elapsed < duration) frame = requestAnimationFrame(tick);
+      else {
+        playing = false;
+        button.textContent = '다시 재생';
+      }
+    }
+    button.textContent = playing ? '일시정지' : '재생';
+    button.addEventListener('click',()=>{
+      playing = !playing;
+      last = null;
+      if (playing && elapsed >= duration) elapsed = 0;
+      button.textContent = playing ? '일시정지' : '재생';
+      cancelAnimationFrame(frame);
+      if (playing) frame = requestAnimationFrame(tick);
+    });
+    seek.addEventListener('input',()=>{
+      elapsed = Number(seek.value);
+      last = null;
+      paint();
+    });
+    paint();
+    if (playing) frame = requestAnimationFrame(tick);
   } catch {
     // The recorded times remain usable if a browser cannot decode the replay.
   }

@@ -19,3 +19,6 @@
 .qualifying-dashboard-speeds dd{margin:0;text-align:right}
 .qualifying-dashboard canvas{display:block;width:100%;max-width:320px;height:auto}
 @media(max-width:620px){.qualifying-dashboard-grid,.qualifying-dashboard-sectors{grid-template-columns:1fr}}
+.qualifying-map-controls{display:flex;align-items:center;gap:.55rem;margin-top:.45rem}
+.qualifying-map-controls input{flex:1;min-width:0}
+.qualifying-map-controls span{white-space:nowrap;font-variant-numeric:tabular-nums}
