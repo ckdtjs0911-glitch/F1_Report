@@ -5,3 +5,17 @@
 .tyre-legend{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 20px;font-size:13px;color:#d8e4f4}.tyre-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--tyre);margin-right:6px}.tyre-swatch{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px}.chart-tooltip .tooltip-tyre{font-size:14px;margin-top:5px}.verdict-text{white-space:normal;min-width:300px;max-width:800px;line-height:1.7}
 
 .event-message{white-space:normal;min-width:260px;max-width:700px}#race-incidents{scroll-margin-top:24px}
+
+.qualifying-dashboard{margin:1rem 0;padding:1rem;border:1px solid #3a5372;border-radius:12px;background:#0d1829}
+.qualifying-dashboard[hidden],.qualifying-dashboard canvas[hidden]{display:none}
+.qualifying-dashboard h3{margin:0;color:#8bf0d8}
+.qualifying-dashboard-grid,.qualifying-dashboard-sectors{display:grid;gap:.65rem;margin-top:.65rem}
+.qualifying-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.qualifying-dashboard-sectors{grid-template-columns:repeat(3,minmax(0,1fr))}
+.qualifying-dashboard-card{min-width:0;padding:.7rem .85rem;border:1px solid #334b67;border-radius:8px;background:#152339}
+.qualifying-dashboard-card h4,.qualifying-dashboard-card p{margin:.15rem 0 .4rem}
+.qualifying-dashboard-card strong,.qualifying-dashboard-card dd{font-variant-numeric:tabular-nums}
+.qualifying-dashboard-speeds{display:grid;grid-template-columns:1fr auto;gap:.4rem;margin:.5rem 0}
+.qualifying-dashboard-speeds dd{margin:0;text-align:right}
+.qualifying-dashboard canvas{display:block;width:100%;max-width:320px;height:auto}
+@media(max-width:620px){.qualifying-dashboard-grid,.qualifying-dashboard-sectors{grid-template-columns:1fr}}

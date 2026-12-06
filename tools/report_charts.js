@@ -62,6 +62,116 @@ function renderChart(svg, row, metric) {
 const phaseSelect=document.getElementById('qualifying-phase');
 function isQualifying(){return ['퀄리파잉','스프린트 퀄리파잉'].includes(activeSession);}
 function phaseLaps(row){const phase=isQualifying()?phaseSelect.value:'all';return phase==='all'?row.laps:row.laps.filter(l=>phase==='unknown'?l.phase==null:l.phase===+phase);}
+const qualifyingPayloads = new WeakMap();
+let dashboardVersion = 0;
+
+function bestQualifyingLap(row, phase) {
+  return row.laps.reduce((best, lap) => (
+    lap.phase === phase && !lap.deleted && !lap.outlap && Number.isFinite(lap.time)
+    && lap.time > 0 && (!best || lap.time < best.time) ? lap : best
+  ), null);
+}
+
+async function drawQualifyingMap(canvas, row, lap, version) {
+  const payload = document.querySelector('.qualifying-replay .q-payload');
+  if (!payload || activeSession !== '퀄리파잉') return;
+  try {
+    if (!qualifyingPayloads.has(payload)) {
+      const bytes = Uint8Array.from(atob(payload.textContent), c => c.charCodeAt(0));
+      const decoded = new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+      qualifyingPayloads.set(payload, decoded);
+    }
+    const data = await qualifyingPayloads.get(payload);
+    if (version !== dashboardVersion || !data.track?.length) return;
+    const timedLap = data.laps.find(item => item[0] === row.number && item[4] === lap.lap);
+    const locations = data.drivers.find(item => item.number === row.number)?.locations || [];
+    const points = timedLap ? locations.filter(([ms]) => ms >= timedLap[2]*1000 && ms <= (timedLap[2]+timedLap[3])*1000) : [];
+    const xs = data.track.map(([x]) => x), ys = data.track.map(([,y]) => y);
+    const width = Math.max(...xs)-Math.min(...xs), height = Math.max(...ys)-Math.min(...ys);
+    if (!width || !height) return;
+    const ctx = canvas.getContext('2d');
+    const scale = Math.min(290/width, 134/height);
+    const x0 = (320-width*scale)/2-Math.min(...xs)*scale;
+    const y0 = (164-height*scale)/2+Math.max(...ys)*scale;
+    function trace(path, color, timed) {
+      ctx.beginPath();
+      path.forEach((point, i) => {
+        const [x,y] = timed ? point.slice(1) : point;
+        const continuous = i && (!timed || point[0]-path[i-1][0] <= 2000);
+        ctx[continuous ? 'lineTo' : 'moveTo'](x0+x*scale,y0-y*scale);
+      });
+      ctx.strokeStyle=color;
+      ctx.lineWidth=timed ? 3 : 5;
+      ctx.lineJoin='round';
+      ctx.stroke();
+    }
+    trace(data.track,'#465a72',false);
+    trace(points,'#6deac9',true);
+    canvas.hidden = false;
+    canvas.previousElementSibling.textContent = points.length > 1 ? '청록색 · 선택한 랩의 주행 경로' : '서킷 참고선 · 선택한 랩의 위치 기록 없음';
+  } catch {
+    // The recorded times remain usable if a browser cannot decode the replay.
+  }
+}
+
+function drawQualifyingDashboard(row, phase) {
+  const panel = document.getElementById('qualifying-dashboard');
+  if (!panel) return;
+  const version = ++dashboardVersion;
+  panel.hidden = !isQualifying();
+  panel.replaceChildren();
+  if (!isQualifying()) return;
+  const add = (parent, tag, text, className) => {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (className) el.className = className;
+    parent.append(el);
+    return el;
+  };
+  const heading = add(panel,'h3','선수별 예선 랩 비교');
+  if (![1,2,3].includes(phase)) {
+    add(panel,'p','Q1·Q2·Q3 중 하나를 선택하면 선수의 최고 유효 랩을 같은 단계에서 가장 빠른 다른 선수의 랩과 비교할 수 있습니다.');
+    return;
+  }
+  const lap = row && bestQualifyingLap(row,phase);
+  if (!lap) {
+    add(panel,'p','이 선수의 선택한 단계에 비교할 유효 랩 기록이 없습니다.');
+    return;
+  }
+  const leader = rows.filter(r=>r.session===activeSession && r.number!==row.number)
+    .map(r=>({row:r,lap:bestQualifyingLap(r,phase)}))
+    .filter(r=>r.lap).sort((a,b)=>a.lap.time-b.lap.time)[0];
+  const diff = value => (Math.abs(value)<0.0005?'0.000':(value>0?'+':'')+value.toFixed(3))+'초';
+  heading.textContent = `Q${phase} · ${row.name} · L${lap.lap}`;
+  const comparison = leader ? `${leader.row.name} 대비 ${diff(lap.time-leader.lap.time)}` : '같은 단계 비교 기록 없음';
+  add(panel,'p',`최고 유효 랩 ${precise(lap.time,'time')} · ${comparison}`);
+  const grid = add(panel,'div',null,'qualifying-dashboard-grid');
+  const speed = add(grid,'div',null,'qualifying-dashboard-card');
+  add(speed,'h4','속도 측정 지점');
+  const speedValues = lap.speeds || [];
+  const measures = add(speed,'dl',null,'qualifying-dashboard-speeds');
+  ['중간 지점 1','중간 지점 2','스피드 트랩'].forEach((label,i)=>{
+    add(measures,'dt',label);
+    add(measures,'dd',Number.isFinite(speedValues[i])&&speedValues[i]>0?`${speedValues[i]} km/h`:'기록 없음');
+  });
+  const map = add(grid,'div',null,'qualifying-dashboard-card');
+  add(map,'h4','서킷 위치');
+  add(map,'p','이 랩의 위치 자료를 표시할 수 없습니다.');
+  const canvas = add(map,'canvas');
+  canvas.width=320; canvas.height=164; canvas.hidden=true;
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label','선택한 선수의 실제 랩 주행 경로');
+  drawQualifyingMap(canvas,row,lap,version);
+  const sectors = add(panel,'div',null,'qualifying-dashboard-sectors');
+  for (const [key,label] of metrics.slice(1)) {
+    const card = add(sectors,'div',null,'qualifying-dashboard-card');
+    add(card,'h4',label);
+    const value = lap[key], reference = leader?.lap[key];
+    add(card,'strong',precise(value,key));
+    add(card,'p',Number.isFinite(value)&&Number.isFinite(reference)?`비교 선수 대비 ${diff(value-reference)}`:'비교 기록 없음');
+  }
+}
+
 function draw(){hideTooltip();const row=rows.find(r=>r.session===activeSession&&r.number===+driverSelect.value);
   const heading=document.querySelector('#chart-time').closest('.chart-card').querySelector('h3');
   let title=heading.querySelector('.lap-count-title');
@@ -75,6 +185,7 @@ function draw(){hideTooltip();const row=rows.find(r=>r.session===activeSession&&
   if(isQualifying()&&selectedPhase!=='all'){title.textContent=`랩타임(총 ${filtered?.laps.length||0}랩) · `+(selectedPhase==='unknown'?'미구분':'Q'+selectedPhase);title.title='선택한 단계로 구분된 관측 랩 수입니다.';}else{title.removeAttribute('title');}
   const official=document.getElementById('qualifying-record');official.hidden=!isQualifying();
   if(isQualifying()){const record=row&&['1','2','3'].includes(selectedPhase)?row.q[+selectedPhase-1]:null;official.textContent=['1','2','3'].includes(selectedPhase)?`Q${selectedPhase} 공식 기록: ${Number.isFinite(record)&&record>0?precise(record,'time'):'기록 없음 / 미제공'} · 차트는 단계 시작 메시지와 랩 시작 시각 기준이며, 구분 불가능한 랩은 미구분입니다.`:'Q1·Q2·Q3를 선택하면 해당 단계 공식 기록과 랩·섹터 차트를 표시합니다. 미구분 랩은 임의 배정하지 않습니다.';}
+  drawQualifyingDashboard(row,Number(selectedPhase));
   metrics.forEach(metric=>renderChart(document.getElementById('chart-'+metric[0]),filtered,metric));
   document.getElementById('chart-summary').textContent=row?`${activeSession} · #${row.number} ${row.name} · ${filtered.laps.length}개 랩 기록`:`${activeSession} · 수집된 세션 데이터가 없습니다.`;
 }
