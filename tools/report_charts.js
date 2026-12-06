@@ -130,7 +130,7 @@ async function drawQualifyingMap(canvas, row, lap, version) {
     const seek = document.createElement('input');
     seek.type = 'range';
     seek.min = 0;
-    seek.step = 100;
+    seek.step = 'any';
     seek.setAttribute('aria-label','선택한 랩의 재생 위치');
     const clock = document.createElement('span');
     controls.append(button,seek,clock);
@@ -139,7 +139,7 @@ async function drawQualifyingMap(canvas, row, lap, version) {
     const start = timedLap[2]*1000, duration = timedLap[3]*1000;
     seek.max = duration;
     let frame = 0, elapsed = 0, last = null, playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    note.textContent = '청록색 점 · 선택한 차량 · 4배속';
+    note.textContent = '청록색 선은 주행 경로, 밝은 점은 차량 위치입니다. 4배속 재생';
     function paint() {
       ctx.clearRect(0,0,canvas.width,canvas.height);
       trace(data.track,'#465a72',false);
@@ -178,6 +178,7 @@ async function drawQualifyingMap(canvas, row, lap, version) {
     seek.addEventListener('input',()=>{
       elapsed = Number(seek.value);
       last = null;
+      if (!playing) button.textContent = elapsed >= duration ? '다시 재생' : '재생';
       paint();
     });
     paint();
