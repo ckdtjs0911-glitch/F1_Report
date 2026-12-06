@@ -46,5 +46,13 @@
     "session_name": "Qualifying",
     "status": "collected",
     "updated_at": "2026-12-05T19:34:50.872879+00:00"
+  },
+  "11436": {
+    "completed": true,
+    "first_attempt_at": "2026-12-06T23:40:20.609020+00:00",
+    "meeting_key": 1302,
+    "session_name": "Race",
+    "status": "collected",
+    "updated_at": "2026-12-06T23:40:20.609020+00:00"
   }
 }

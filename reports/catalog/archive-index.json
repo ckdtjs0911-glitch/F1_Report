@@ -3755,6 +3755,7 @@
     "gp": "아부다비 그랑프리 · Yas Marina Circuit",
     "session": "레이스",
     "date": "2026-12-06T13:00:00+00:00",
-    "status": "예정 / 진행 중"
+    "attachment_assets": [],
+    "status": "수집 완료 (OpenF1 기준)"
   }
 ]
